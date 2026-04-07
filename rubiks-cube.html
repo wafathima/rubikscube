@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Pro Rubik's Cube 3D </title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Poppins', system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at 30% 10%, #1a2a3a 0%, #0a0f1a 100%);
+            min-height: 100vh;
+            overflow: hidden;
+            color: #fff;
+        }
+
+        .app {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .canvas-container {
+            flex: 1;
+            width: 100%;
+            cursor: grab;
+            touch-action: none;
+        }
+
+        .canvas-container:active {
+            cursor: grabbing;
+        }
+
+        .controls-panel {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(18, 25, 45, 0.85);
+            backdrop-filter: blur(16px);
+            border-radius: 48px;
+            padding: 12px 20px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            z-index: 30;
+            max-width: 95vw;
+            transition: all 0.3s ease;
+        }
+
+        button {
+            background: #2c3e50;
+            border: none;
+            color: white;
+            padding: 10px 14px;
+            border-radius: 40px;
+            font-weight: 700;
+            font-size: 0.9rem;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            min-width: 56px;
+            font-family: monospace;
+            font-weight: bold;
+        }
+
+        button:hover:not(:disabled) {
+            background: #3e5a6f;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.3);
+        }
+
+        button:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .move-btn {
+            background: #1e2f3f;
+            border-bottom: 2px solid #5d7a9a;
+        }
+
+        .special-btn {
+            background: #1f5e3a;
+            border-bottom: 2px solid #7ed957;
+        }
+
+        .scramble-btn {
+            background: #b85c1a;
+            border-bottom: 2px solid #ffaa44;
+        }
+
+        .reset-btn {
+            background: #8b2c2c;
+            border-bottom: 2px solid #ff6b6b;
+        }
+
+        .solve-btn {
+            background: #2c5282;
+            border-bottom: 2px solid #63b3ed;
+        }
+
+        .overlay-title {
+            position: absolute;
+            top: 18px;
+            left: 24px;
+            pointer-events: none;
+            z-index: 25;
+            background: rgba(0,0,0,0.4);
+            backdrop-filter: blur(4px);
+            padding: 6px 18px;
+            border-radius: 40px;
+            font-weight: 600;
+            letter-spacing: 2px;
+            font-size: 0.85rem;
+            border-left: 3px solid #ffaa44;
+        }
+
+        .instruction {
+            position: absolute;
+            bottom: 100px;
+            right: 20px;
+            background: rgba(0,0,0,0.5);
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            pointer-events: none;
+            backdrop-filter: blur(4px);
+            font-family: monospace;
+        }
+
+        .status {
+            position: absolute;
+            top: 18px;
+            right: 24px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(8px);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-family: monospace;
+            pointer-events: none;
+            z-index: 25;
+            color: #ffaa44;
+        }
+
+        @media (max-width: 680px) {
+            .controls-panel { gap: 6px; padding: 10px 14px; border-radius: 32px; }
+            button { padding: 6px 10px; font-size: 0.75rem; min-width: 44px; }
+            .instruction { bottom: 90px; font-size: 0.6rem; }
+        }
+    </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.150.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.150.0/examples/jsm/"
+        }
+    }
+</script>
+
+<script type="module">
+    import React from 'https://esm.sh/react@18.2.0';
+    import ReactDOM from 'https://esm.sh/react-dom@18.2.0/client';
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const COLORS = {
+        white: 0xf8f9fa,
+        yellow: 0xffcd3c,
+        orange: 0xff6d3a,
+        red: 0xe63946,
+        green: 0x2ecc71,
+        blue: 0x3b82f6,
+        blackPlastic: 0x111216,
+    };
+
+    const FACE_COLOR_ARRAY = [COLORS.green, COLORS.blue, COLORS.white, COLORS.yellow, COLORS.red, COLORS.orange];
+
+    function createSolvedState() {
+        return {
+            R: Array(9).fill(0),
+            L: Array(9).fill(1),
+            U: Array(9).fill(2),
+            D: Array(9).fill(3),
+            F: Array(9).fill(4),
+            B: Array(9).fill(5)
+        };
+    }
+
+    const rotateFaceClockwise = (arr) => [
+        arr[6], arr[3], arr[0],
+        arr[7], arr[4], arr[1],
+        arr[8], arr[5], arr[2]
+    ];
+
+    const copyState = (s) => JSON.parse(JSON.stringify(s));
+
+    const moveMap = {
+        'U': (s) => {
+            const n = copyState(s);
+            n.U = rotateFaceClockwise(s.U);
+            [n.F[0], n.F[1], n.F[2]] = [s.R[0], s.R[1], s.R[2]];
+            [n.R[0], n.R[1], n.R[2]] = [s.B[0], s.B[1], s.B[2]];
+            [n.B[0], n.B[1], n.B[2]] = [s.L[0], s.L[1], s.L[2]];
+            [n.L[0], n.L[1], n.L[2]] = [s.F[0], s.F[1], s.F[2]];
+            return n;
+        },
+        'U\'': (s) => moveMap['U'](moveMap['U'](moveMap['U'](s))),
+        'U2': (s) => moveMap['U'](moveMap['U'](s)),
+        'D': (s) => {
+            const n = copyState(s);
+            n.D = rotateFaceClockwise(s.D);
+            [n.F[6], n.F[7], n.F[8]] = [s.L[6], s.L[7], s.L[8]];
+            [n.L[6], n.L[7], n.L[8]] = [s.B[6], s.B[7], s.B[8]];
+            [n.B[6], n.B[7], n.B[8]] = [s.R[6], s.R[7], s.R[8]];
+            [n.R[6], n.R[7], n.R[8]] = [s.F[6], s.F[7], s.F[8]];
+            return n;
+        },
+        'D\'': (s) => moveMap['D'](moveMap['D'](moveMap['D'](s))),
+        'D2': (s) => moveMap['D'](moveMap['D'](s)),
+        'R': (s) => {
+            const n = copyState(s);
+            n.R = rotateFaceClockwise(s.R);
+            [n.U[2], n.U[5], n.U[8]] = [s.F[2], s.F[5], s.F[8]];
+            [n.F[2], n.F[5], n.F[8]] = [s.D[2], s.D[5], s.D[8]];
+            [n.D[2], n.D[5], n.D[8]] = [s.B[6], s.B[3], s.B[0]];
+            [n.B[6], n.B[3], n.B[0]] = [s.U[2], s.U[5], s.U[8]];
+            return n;
+        },
+        'R\'': (s) => moveMap['R'](moveMap['R'](moveMap['R'](s))),
+        'R2': (s) => moveMap['R'](moveMap['R'](s)),
+        'L': (s) => {
+            const n = copyState(s);
+            n.L = rotateFaceClockwise(s.L);
+            [n.U[0], n.U[3], n.U[6]] = [s.B[8], s.B[5], s.B[2]];
+            [n.B[8], n.B[5], n.B[2]] = [s.D[0], s.D[3], s.D[6]];
+            [n.D[0], n.D[3], n.D[6]] = [s.F[0], s.F[3], s.F[6]];
+            [n.F[0], n.F[3], n.F[6]] = [s.U[0], s.U[3], s.U[6]];
+            return n;
+        },
+        'L\'': (s) => moveMap['L'](moveMap['L'](moveMap['L'](s))),
+        'L2': (s) => moveMap['L'](moveMap['L'](s)),
+        'F': (s) => {
+            const n = copyState(s);
+            n.F = rotateFaceClockwise(s.F);
+            [n.U[6], n.U[7], n.U[8]] = [s.L[8], s.L[5], s.L[2]];
+            [n.L[8], n.L[5], n.L[2]] = [s.D[2], s.D[1], s.D[0]];
+            [n.D[2], n.D[1], n.D[0]] = [s.R[0], s.R[3], s.R[6]];
+            [n.R[0], n.R[3], n.R[6]] = [s.U[6], s.U[7], s.U[8]];
+            return n;
+        },
+        'F\'': (s) => moveMap['F'](moveMap['F'](moveMap['F'](s))),
+        'F2': (s) => moveMap['F'](moveMap['F'](s)),
+        'B': (s) => {
+            const n = copyState(s);
+            n.B = rotateFaceClockwise(s.B);
+            [n.U[0], n.U[1], n.U[2]] = [s.R[2], s.R[1], s.R[0]];
+            [n.R[2], n.R[1], n.R[0]] = [s.D[8], s.D[7], s.D[6]];
+            [n.D[8], n.D[7], n.D[6]] = [s.L[6], s.L[7], s.L[8]];
+            [n.L[6], n.L[7], n.L[8]] = [s.U[0], s.U[1], s.U[2]];
+            return n;
+        },
+        'B\'': (s) => moveMap['B'](moveMap['B'](moveMap['B'](s))),
+        'B2': (s) => moveMap['B'](moveMap['B'](s))
+    };
+
+    const ALL_MOVES = ['U', 'U\'', 'U2', 'D', 'D\'', 'D2', 'L', 'L\'', 'L2', 'R', 'R\'', 'R2', 'F', 'F\'', 'F2', 'B', 'B\'', 'B2'];
+
+    function CubeApp() {
+        const canvasRef = React.useRef(null);
+        const cubiesRef = React.useRef([]);
+        const sceneRef = React.useRef(null);
+        const cameraRef = React.useRef(null);
+        const rendererRef = React.useRef(null);
+        const controlsRef = React.useRef(null);
+        
+        const [state, setState] = React.useState(() => createSolvedState());
+        const [moveHistory, setMoveHistory] = React.useState([]);
+        const [isSolving, setIsSolving] = React.useState(false);
+        const solveIntervalRef = React.useRef(null);
+
+        // 3D Setup
+        React.useEffect(() => {
+            const scene = new THREE.Scene();
+            scene.background = null;
+            scene.fog = new THREE.FogExp2(0x0a0f1a, 0.008);
+            sceneRef.current = scene;
+            
+            const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(4.5, 4.2, 6.8);
+            camera.lookAt(0, 0, 0);
+            cameraRef.current = camera;
+            
+            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setClearColor(0x000000, 0);
+            canvasRef.current.appendChild(renderer.domElement);
+            rendererRef.current = renderer;
+            
+            const controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.rotateSpeed = 1.2;
+            controls.zoomSpeed = 1.0;
+            controls.enableZoom = true;
+            controls.enablePan = false;
+            controls.target.set(0, 0, 0);
+            controlsRef.current = controls;
+            
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0x404060);
+            scene.add(ambientLight);
+            const mainLight = new THREE.DirectionalLight(0xffffff, 1);
+            mainLight.position.set(3, 5, 4);
+            scene.add(mainLight);
+            const fillLight = new THREE.PointLight(0x4466cc, 0.3);
+            fillLight.position.set(-2, 1, 3);
+            scene.add(fillLight);
+            const backLight = new THREE.PointLight(0xffaa66, 0.2);
+            backLight.position.set(0, 2, -4);
+            scene.add(backLight);
+            
+            const cubeGroup = new THREE.Group();
+            scene.add(cubeGroup);
+            
+            const cubieSize = 0.94;
+            const spacing = 1.0;
+            const cubiesList = [];
+            
+            for (let x = -1; x <= 1; x++) {
+                for (let y = -1; y <= 1; y++) {
+                    for (let z = -1; z <= 1; z++) {
+                        const geometry = new THREE.BoxGeometry(cubieSize, cubieSize, cubieSize);
+                        const defaultMat = new THREE.MeshStandardMaterial({
+                            color: COLORS.blackPlastic,
+                            roughness: 0.25,
+                            metalness: 0.05,
+                        });
+                        const materials = Array(6).fill().map(() => defaultMat.clone());
+                        const cubie = new THREE.Mesh(geometry, materials);
+                        cubie.position.set(x * spacing, y * spacing, z * spacing);
+                        cubie.userData = { ox: x, oy: y, oz: z };
+                        cubeGroup.add(cubie);
+                        cubiesList.push(cubie);
+                    }
+                }
+            }
+            cubiesRef.current = cubiesList;
+            
+            const animate = () => {
+                if (controlsRef.current) controlsRef.current.update();
+                if (rendererRef.current && sceneRef.current && cameraRef.current) {
+                    rendererRef.current.render(sceneRef.current, cameraRef.current);
+                }
+                requestAnimationFrame(animate);
+            };
+            animate();
+            
+            const handleResize = () => {
+                if (cameraRef.current && rendererRef.current) {
+                    cameraRef.current.aspect = window.innerWidth / window.innerHeight;
+                    cameraRef.current.updateProjectionMatrix();
+                    rendererRef.current.setSize(window.innerWidth, window.innerHeight);
+                }
+            };
+            window.addEventListener('resize', handleResize);
+            
+            return () => {
+                window.removeEventListener('resize', handleResize);
+                if (rendererRef.current) rendererRef.current.dispose();
+                if (solveIntervalRef.current) clearInterval(solveIntervalRef.current);
+            };
+        }, []);
+        
+        // Update visuals
+        React.useEffect(() => {
+            if (!cubiesRef.current.length) return;
+            const s = state;
+            
+            cubiesRef.current.forEach(cubie => {
+                const { ox, oy, oz } = cubie.userData;
+                const materials = cubie.material;
+                materials.forEach(mat => mat.color.setHex(COLORS.blackPlastic));
+                
+                if (ox === 1) {
+                    const idx = (1 - oy) * 3 + (oz + 1);
+                    materials[0].color.setHex(FACE_COLOR_ARRAY[s.R[idx]]);
+                }
+                if (ox === -1) {
+                    const idx = (1 - oy) * 3 + (1 - oz);
+                    materials[1].color.setHex(FACE_COLOR_ARRAY[s.L[idx]]);
+                }
+                if (oy === 1) {
+                    const idx = (1 - oz) * 3 + (ox + 1);
+                    materials[2].color.setHex(FACE_COLOR_ARRAY[s.U[idx]]);
+                }
+                if (oy === -1) {
+                    const idx = (oz + 1) * 3 + (ox + 1);
+                    materials[3].color.setHex(FACE_COLOR_ARRAY[s.D[idx]]);
+                }
+                if (oz === 1) {
+                    const idx = (1 - oy) * 3 + (ox + 1);
+                    materials[4].color.setHex(FACE_COLOR_ARRAY[s.F[idx]]);
+                }
+                if (oz === -1) {
+                    const idx = (1 - oy) * 3 + (1 - ox);
+                    materials[5].color.setHex(FACE_COLOR_ARRAY[s.B[idx]]);
+                }
+            });
+        }, [state]);
+        
+        const doMove = (moveKey) => {
+            if (isSolving) return;
+            if (!moveMap[moveKey]) return;
+            setState(prev => moveMap[moveKey](prev));
+            setMoveHistory(prev => [...prev, moveKey]);
+        };
+        
+        const scrambleCube = () => {
+            if (isSolving) return;
+            let currentState = state;
+            const scrambleMoves = [];
+            for (let i = 0; i < 50; i++) {
+                const randMove = ALL_MOVES[Math.floor(Math.random() * ALL_MOVES.length)];
+                scrambleMoves.push(randMove);
+                currentState = moveMap[randMove](currentState);
+            }
+            setState(currentState);
+            setMoveHistory(scrambleMoves); // Store the scramble moves as history for solving
+        };
+        
+        const resetCube = () => {
+            if (isSolving) return;
+            setState(createSolvedState());
+            setMoveHistory([]);
+        };
+        
+        const autoSolve = () => {
+            if (isSolving) return;
+            if (moveHistory.length === 0) {
+                alert("No moves to undo! Try scrambling first or make some moves.");
+                return;
+            }
+            
+            setIsSolving(true);
+            
+            // Create inverse sequence of the entire move history
+            const inverseSeq = [...moveHistory].reverse().map(move => {
+                if (move.includes('2')) return move; // U2 inverse is U2
+                if (move.includes("'")) return move[0]; // U' inverse is U
+                return move + "'"; // U inverse is U'
+            });
+            
+            let step = 0;
+            if (solveIntervalRef.current) clearInterval(solveIntervalRef.current);
+            
+            solveIntervalRef.current = setInterval(() => {
+                if (step >= inverseSeq.length) {
+                    clearInterval(solveIntervalRef.current);
+                    solveIntervalRef.current = null;
+                    setIsSolving(false);
+                    setMoveHistory([]); // Clear history when solved
+                    return;
+                }
+                
+                const moveToApply = inverseSeq[step];
+                if (moveMap[moveToApply]) {
+                    setState(prev => moveMap[moveToApply](prev));
+                    // Remove the last move from history as we undo it
+                    setMoveHistory(prev => prev.slice(0, -1));
+                }
+                step++;
+            }, 120);
+        };
+        
+        React.useEffect(() => {
+            return () => {
+                if (solveIntervalRef.current) clearInterval(solveIntervalRef.current);
+            };
+        }, []);
+        
+        const primaryMoves = ['U', 'U\'', 'U2', 'D', 'D\'', 'D2', 'L', 'L\'', 'L2', 'R', 'R\'', 'R2', 'F', 'F\'', 'F2', 'B', 'B\'', 'B2'];
+        
+        return React.createElement('div', { className: 'app' },
+            React.createElement('div', { className: 'overlay-title' }, 
+                React.createElement('span', { style: { fontWeight: 'bold' } }, "🧩 RUBIK'S CUBE 3D")
+            ),
+            React.createElement('div', { className: 'status' }, 
+                isSolving ? '🔧 SOLVING...' : `📋 MOVES: ${moveHistory.length}`
+            ),
+            React.createElement('div', { className: 'canvas-container', ref: canvasRef }),
+            React.createElement('div', { className: 'instruction' }, "🖱️ Drag to rotate | Click moves | Auto-solve reverses your moves"),
+            React.createElement('div', { className: 'controls-panel' },
+                primaryMoves.map(m => 
+                    React.createElement('button', { 
+                        key: m, 
+                        className: 'move-btn',
+                        onClick: () => doMove(m),
+                        disabled: isSolving
+                    }, m)
+                ),
+                React.createElement('button', { 
+                    className: 'special-btn scramble-btn', 
+                    onClick: scrambleCube,
+                    disabled: isSolving
+                }, '🔀 SCRAMBLE'),
+                React.createElement('button', { 
+                    className: 'special-btn solve-btn', 
+                    onClick: autoSolve,
+                    disabled: isSolving || moveHistory.length === 0
+                }, isSolving ? '⟳ SOLVING...' : '✨ AUTO-SOLVE'),
+                React.createElement('button', { 
+                    className: 'special-btn reset-btn', 
+                    onClick: resetCube,
+                    disabled: isSolving
+                }, '🔄 RESET')
+            )
+        );
+    }
+    
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(React.createElement(CubeApp));
+</script>
+</body>
+</html>
